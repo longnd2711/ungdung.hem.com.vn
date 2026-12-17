@@ -1,0 +1,285 @@
+
+### 1. Nhóm Master Data & Định danh
+
+#### `locations` (Kho / Địa điểm / Khu vực lưu trữ)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh duy nhất của kho/địa điểm/khu vực; dùng làm khóa ngoại cho tài sản, tồn kho, phiếu giao dịch và lịch sử.
+* `location_code` (`VARCHAR`, UNIQUE, NOT NULL): Mã định danh ngắn gọn của địa điểm/kho; dùng tra cứu nhanh và nhận diện trên form/QR.
+* `name` (`VARCHAR`, NOT NULL): Tên hiển thị của kho/khu vực/địa điểm; dùng trên giao diện, báo cáo và biên bản bàn giao.
+* `parent_id` (`UUID`, FK -> `locations.id`, Nullable): Địa điểm cha để tạo cây phân cấp khu vực; dùng quản lý cấp bậc vị trí.
+* `location_type` (`VARCHAR`, NOT NULL): Phân loại địa điểm (kho, phòng ban, xưởng, khu vực...); dùng phân nhóm và lọc theo nghiệp vụ.
+* `department_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị/phòng ban gắn với địa điểm; dùng xác định phạm vi quản lý và báo cáo theo đơn vị.
+* `manager_id` (`UUID`, FK -> `profiles.id`, Nullable): Người phụ trách/quản lý địa điểm; dùng xác định đầu mối xác nhận/bàn giao tại vị trí.
+* `description` (`TEXT`, Nullable): Mô tả chi tiết địa điểm; dùng hỗ trợ tra cứu và đối chiếu thực tế.
+* `is_active` (`BOOLEAN`, NOT NULL): Cờ hiệu lực địa điểm; dùng ẩn/ngừng dùng địa điểm mà vẫn giữ lịch sử.
+* `created_at` (`TIMESTAMPTZ`, NOT NULL): Thời điểm tạo bản ghi; dùng kiểm toán và sắp xếp.
+* `updated_at` (`TIMESTAMPTZ`, NOT NULL): Thời điểm cập nhật gần nhất; dùng theo dõi thay đổi.
+* `sort_order` (`INT4`, Nullable): Thứ tự hiển thị trên giao diện; dùng sắp xếp danh sách chọn địa điểm.
+
+
+
+#### `organizations` (Đối tác làm việc: nhà cung cấp, đơn vị sửa/nâng cấp, khách mua thanh lý, đối tác)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh duy nhất của đối tác; dùng liên kết từ phiếu giao dịch và phiếu sửa chữa/nâng cấp.
+* `short_name` (`VARCHAR`, UNIQUE, NOT NULL): Tên viết tắt duy nhất của đối tác; dùng chọn nhanh trên form và hiển thị gọn.
+* `company_name` (`VARCHAR`, NOT NULL): Tên đầy đủ của tổ chức/đối tác; dùng trên hồ sơ mua sắm, biên bản, thanh lý.
+* `tax_code` (`VARCHAR`, Nullable): Mã số thuế của đối tác; dùng đối chiếu chứng từ/hóa đơn.
+* `bank_account` (`VARCHAR`, Nullable): Số tài khoản ngân hàng của đối tác; dùng hỗ trợ thanh toán hoặc nhận tiền thanh lý.
+* `bank_name` (`VARCHAR`, Nullable): Tên ngân hàng của đối tác; dùng đi kèm thông tin thanh toán.
+* `note` (`TEXT`, Nullable): Ghi chú bổ sung về đối tác; dùng lưu thông tin làm việc.
+* `is_active` (`BOOLEAN`, NOT NULL, Default `true`): Trạng thái hoạt động của đối tác; dùng loại đối tác ngừng làm việc khỏi danh sách chọn mới.
+
+#### `categories` (Cây phân cấp nhóm danh mục & đơn vị quản lý)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh nhóm danh mục; dùng làm khóa chính cho phân cấp nhóm cha/con và danh mục mặt hàng.
+* `parent_id` (`UUID`, FK -> `categories.id`, Nullable): Nhóm cha; dùng tổ chức cây phân cấp danh mục.
+* `root_asset_type` (`VARCHAR`, Nullable): Định hướng nhóm gốc (`FIXED_ASSET` hoặc `TOOL`); dùng phân loại nghiệp vụ.
+* `code` (`VARCHAR`, UNIQUE, NOT NULL): Mã nhóm danh mục; dùng tra cứu và chuẩn hóa dữ liệu.
+* `name` (`VARCHAR`, NOT NULL): Tên nhóm danh mục; dùng hiển thị trên giao diện và báo cáo.
+* `managing_dept_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị quản lý (ĐVQL) phụ trách nhóm; dùng định tuyến thẩm định/cấp phát/mua sắm.
+* `description` (`TEXT`, Nullable): Mô tả nhóm; dùng hướng dẫn người dùng khi phân loại.
+* `is_active` (`BOOLEAN`, NOT NULL, Default `true`): Cờ hiệu lực nhóm; dùng kiểm soát nhóm còn áp dụng.
+
+#### `item_definitions` (Danh mục mặt hàng chuẩn)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh mặt hàng chuẩn; dùng liên kết tới `assets`, `inventory_stocks`, `item_allocations`, `transaction_details`, `asset_register_entries`, `asset_history`.
+* `category_id` (`UUID`, FK -> `categories.id`, NOT NULL): Nhóm danh mục của mặt hàng; dùng phân nhóm và xác định ĐVQL.
+* `code` (`VARCHAR`, UNIQUE, NOT NULL): Mã mặt hàng chuẩn; dùng tìm kiếm và tra cứu nhanh.
+* `name` (`VARCHAR`, NOT NULL): Tên mặt hàng chuẩn; dùng hiển thị xuyên suốt phiếu, kho, kiểm kê và sổ theo dõi.
+* `unit` (`VARCHAR`, NOT NULL): Đơn vị tính (cái, chiếc, bộ...); dùng quy đổi số lượng trong kho, cấp phát, kiểm kê, ghi sổ.
+* `tracking_mode` (`VARCHAR`, NOT NULL): Chế độ theo dõi (`ITEM` quản lý cá thể hoặc `BULK` quản lý số lượng tồn kho; TSCĐ bắt buộc `ITEM`); dùng quyết định lưu vào `assets` hay `inventory_stocks` + `item_allocations`.
+* `maintenance_interval_days` (`INT`, Nullable): Số ngày giữa các kỳ kiểm tra/bảo dưỡng định kỳ; dùng làm cơ sở tính hạn bảo dưỡng/kiểm tra tiếp theo.
+* `attributes_schema` (`JSONB`, Nullable): Khuôn mẫu thuộc tính kỹ thuật động; dùng sinh trường nhập thông số khi tạo tài sản.
+* `is_active` (`BOOLEAN`, NOT NULL, Default `true`): Cờ hiệu lực mặt hàng; dùng kiểm soát danh mục sử dụng.
+
+---
+
+### 2. Nhóm Thực thể Tài sản & Kho hàng
+
+#### `assets` (Cá thể tài sản / CCDC quản lý theo mã/Serial)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh duy nhất của từng cá thể tài sản; dùng liên kết tới lịch sử, phiếu sửa chữa/nâng cấp, kiểm kê, sổ theo dõi và hồ sơ quy trình.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, NOT NULL): Mặt hàng chuẩn của cá thể; dùng kế thừa tên, đơn vị và chu kỳ bảo dưỡng.
+* `asset_code` (`VARCHAR`, UNIQUE, NOT NULL): Mã tài sản riêng (nhập tay hoặc tự sinh tự động; bắt buộc khi mua/chuyển đổi đạt ngưỡng TSCĐ $\ge$ 30.000.000đ); dùng dán mã/QR và tra cứu từng cá thể.
+* `serial_number` (`VARCHAR`, Nullable): Số Serial của nhà sản xuất; dùng tra cứu và đối chiếu bảo hành/thiết bị.
+* `asset_class` (`VARCHAR`, NOT NULL): Phân loại tài sản (`FIXED_ASSET` hoặc `TOOL`); dùng phân nhánh quy trình (điều chuyển, thanh lý, chuyển đổi từ `TOOL` sang `FIXED_ASSET`) và vào Sổ Mẫu 01 / Mẫu 02.
+* `original_cost` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Nguyên giá hiện hành của tài sản; dùng xác định ngưỡng 30 triệu, ghi sổ và cập nhật thủ công khi kế toán chọn điều chỉnh nguyên giá / chuyển đổi sang `FIXED_ASSET` (không tự tính cộng dồn).
+* `vat_amount` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Tiền thuế GTGT của tài sản; dùng đối chiếu hóa đơn và ghi sổ theo dõi.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái hiện tại (`IN_STOCK`, `IN_USE`, `MAINTENANCE`, `BROKEN`, `PENDING_LIQUIDATION`, `LIQUIDATED`, `LOST`); chỉ chuyển sang `MAINTENANCE` sau khi biên bản bàn giao thu hồi đã được ký hoàn tất.
+* `location_id` (`UUID`, FK -> `locations.id`, Nullable): Vị trí/kho hiện tại của tài sản; dùng theo dõi nơi lưu giữ hoặc nơi thực hiện điều chỉnh/bàn giao.
+* `current_holder_id` (`UUID`, FK -> `profiles.id`, Nullable): Người/đơn vị đang trực tiếp giữ/sử dụng tài sản; dùng theo dõi người giữ hiện hành (cập nhật khi thu hồi, bàn giao, điều chuyển).
+* `attributes` (`JSONB`, Nullable): Thuộc tính kỹ thuật cụ thể của cá thể; dùng lưu thông số riêng từng thiết bị.
+* `purchased_date` (`DATE`, Nullable): Ngày mua tài sản; dùng tra cứu vòng đời và lập sổ.
+* `commissioned_date` (`DATE`, Nullable): Ngày đưa vào sử dụng/vận hành; dùng theo dõi vòng đời và nghiệm thu bàn giao.
+* `warranty_expired_date` (`DATE`, Nullable): Ngày hết hạn bảo hành; dùng đối chiếu khi phát sinh sự cố.
+* `last_inspected_date` (`DATE`, Nullable): Ngày đã kiểm tra/bảo dưỡng gần nhất; dùng làm mốc tính kỳ kiểm tra/bảo dưỡng tiếp theo.
+* `next_maintenance_date` (`DATE`, Nullable): Ngày kiểm tra/bảo dưỡng kế tiếp; dùng theo dõi lịch bảo dưỡng định kỳ.
+* `disposed_date` (`DATE`, Nullable): Ngày thanh lý/ngừng sử dụng; dùng cho thanh lý/mất và ghi giảm sổ.
+* `created_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm tạo bản ghi; dùng kiểm toán.
+* `updated_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm cập nhật gần nhất; dùng kiểm soát biến động.
+
+#### `inventory_stocks` (Tồn kho `BULK` tại kho)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh dòng tồn kho; dùng làm khóa chính.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, NOT NULL): Mặt hàng `BULK` tồn kho; dùng xác định loại vật tư/CCDC.
+* `location_id` (`UUID`, FK -> `locations.id`, NOT NULL): Kho/địa điểm lưu trữ; dùng xác định tồn tại từng kho.
+* `quantity_on_hand` (`DECIMAL(18,4)`, NOT NULL, Default `0`): Số lượng tồn thực tế trong kho; dùng cho cấp phát, nhập kho, chuyển kho và kiểm kê.
+* `quantity_reserved` (`DECIMAL(18,4)`, NOT NULL, Default `0`): Số lượng đang giữ chỗ chờ bàn giao; dùng kiểm soát tồn khả dụng.
+* `updated_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm cập nhật tồn kho; dùng đối chiếu biến động.
+
+#### `item_allocations` (Cấp phát / Đang giữ cho nhân viên — dùng cho `BULK`)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh dòng cấp phát cho nhân viên; dùng làm khóa chính.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, NOT NULL): Mặt hàng `BULK` được cấp phát; dùng xác định loại CCDC/vật tư đang giữ.
+* `employee_id` (`UUID`, FK -> `profiles.id`, NOT NULL): Nhân viên đang giữ; dùng cho cấp phát, bàn giao thu hồi để điều chỉnh, điều chuyển và kiểm kê.
+* `quantity` (`DECIMAL(18,4)`, NOT NULL, Default `0`): Số lượng nhân viên đang giữ; dùng cộng/trừ khi cấp phát, thu hồi, điều chuyển hoặc điều chỉnh kiểm kê.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái cấp phát (`BORROWED`, `RETURNED`); dùng lọc danh sách đang giữ.
+* `allocated_at` (`TIMESTAMPTZ`, Nullable): Thời điểm cấp phát/nhận giữ; dùng tra cứu thời gian giao nhận.
+* `updated_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm cập nhật gần nhất; dùng kiểm soát biến động.
+
+---
+
+### 3. Nhóm Động cơ Quy trình (Workflow Engine)
+
+#### `asset_workflow_cases` (Hồ sơ quy trình: cấp phát, mua sắm, điều chuyển, báo hỏng/nâng cấp & điều chỉnh, thanh lý, xử lý mất)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh duy nhất của hồ sơ quy trình; dùng liên kết tới các bước, phiếu giao dịch, phiếu bảo trì/nâng cấp, sổ theo dõi và lịch sử.
+* `case_code` (`VARCHAR`, UNIQUE, NOT NULL): Mã hồ sơ theo quy tắc đặt mã (ví dụ `HS_<Code>` khi kế thừa); dùng tra cứu và đối chiếu chứng từ.
+* `workflow_type` (`VARCHAR`, NOT NULL): Loại luồng (`ALLOCATION_REQUEST`, `PURCHASE`, `INTERNAL_TRANSFER`, `INCIDENT_ADJUSTMENT`, `LIQUIDATION_FIXED`, `LIQUIDATION_TOOL`, `LOSS_RESOLUTION`); dùng điều khiển luồng và phân quyền.
+* `parent_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, Nullable): Hồ sơ cha khi tách nhánh (ví dụ từ cấp phát sang mua sắm, từ báo hỏng không sửa được sang thanh lý); dùng truy vết nguồn gốc hồ sơ.
+* `requesting_department_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị sử dụng (ĐVSD); dùng theo dõi đơn vị yêu cầu/sử dụng và bàn giao.
+* `managing_department_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị quản lý (ĐVQL) hiện tại hoặc phụ trách; dùng thẩm định, cấp phát/mua mới và bàn giao.
+* `new_managing_department_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị quản lý (ĐVQL) mới khi chuyển đổi `TOOL` sang `FIXED_ASSET`; dùng cho bước nghiệm thu và bàn giao đưa vào sử dụng.
+* `adjusting_unit_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị thực hiện sửa chữa/nâng cấp/điều chỉnh; dùng nhận bàn giao thu hồi trước khi điều chỉnh và lập biên bản nghiệm thu/bàn giao sau điều chỉnh.
+* `responsible_user_id` (`UUID`, FK -> `profiles.id`, Nullable): Người chịu trách nhiệm tổ chức thực hiện thanh lý (hoặc đầu mối thực hiện quyết định); dùng phân định rõ trách nhiệm thực thi sau khi ký quyết định.
+* `target_asset_id` (`UUID`, FK -> `assets.id`, Nullable): Tài sản cá thể mục tiêu của hồ sơ; dùng liên kết trực tiếp với tài sản đang xử lý.
+* `target_item_definition_id` (`UUID`, FK -> `item_definitions.id`, Nullable): Mặt hàng chuẩn mục tiêu (nếu có); dùng hỗ trợ tra cứu và lập phiếu.
+* `estimated_amount` (`DECIMAL(18,2)`, Nullable): Giá dự toán tham khảo; dùng khi ĐVQL chọn mua mới hoặc duyệt dự toán mua sắm.
+* `buyer_type` (`VARCHAR`, Nullable): Hình thức giao mua (`REQUESTER`, `PURCHASING_DEPT`, `ASSIGNED_USER`); dùng ở bước giao việc mua sắm.
+* `assigned_buyer_id` (`UUID`, FK -> `profiles.id`, Nullable): Người được giao mua sắm; dùng xác định đầu mối mua hàng và nộp hóa đơn.
+* `liquidation_method` (`VARCHAR`, Nullable): Phương án thanh lý (`SELL` hoặc `DESTROY`); dùng ở luồng thanh lý.
+* `board_resolution_no` (`VARCHAR`, Nullable): Số Nghị quyết HĐQT (nếu thanh lý TSCĐ thuộc diện yêu cầu); dùng ghi nhận số văn bản chính thức (cho phép Văn thư cập nhật sau khi các bên ký hoàn tất).
+* `board_resolution_entered_by` (`UUID`, FK -> `profiles.id`, Nullable): Văn thư / người nhập số Nghị quyết HĐQT; dùng kiểm toán việc vào số văn bản.
+* `board_resolution_entered_at` (`TIMESTAMPTZ`, Nullable): Thời điểm nhập số Nghị quyết HĐQT; dùng kiểm soát thời điểm vào số.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái hồ sơ (`DRAFT`, `IN_REVIEW`, `PENDING_DOC_NUMBER`, `APPROVED`, `IN_EXECUTION`, `COMPLETED`, `REJECTED`, `CANCELLED`); dùng điều khiển vòng đời hồ sơ.
+* `payment_completed_at` (`TIMESTAMPTZ`, Nullable): Thời điểm hoàn thiện hồ sơ thanh toán; dùng ghi nhận mốc hoàn tất thanh toán.
+* `notes` (`TEXT`, Nullable): Mô tả yêu cầu chung chung, lý do hoặc diễn giải của hồ sơ; dùng lưu nội dung đề xuất và trao đổi.
+* `created_by` (`UUID`, FK -> `profiles.id`, NOT NULL): Người tạo hồ sơ; dùng kiểm toán và nhận trả hồ sơ khi sửa/nộp lại.
+* `created_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm tạo hồ sơ; dùng sắp xếp và báo cáo.
+* `updated_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm cập nhật gần nhất; dùng kiểm soát thay đổi.
+
+#### `asset_workflow_steps` (Các bước tuần tự trong hồ sơ, ký PDF cảm ứng & đối soát)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh duy nhất của bước trong hồ sơ; dùng làm khóa chính.
+* `workflow_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, NOT NULL): Hồ sơ quy trình chứa bước này; dùng gom toàn bộ các bước của hồ sơ.
+* `step_order` (`INT`, NOT NULL): Thứ tự bước (`1, 2, 3...`); dùng điều hướng bước kế tiếp và trả bước khi từ chối.
+* `step_code` (`VARCHAR`, NOT NULL): Mã bước chuẩn hóa; dùng để hệ thống/giao diện nhận diện từng bước nghiệp vụ.
+* `step_name` (`VARCHAR`, NOT NULL): Tên bước hiển thị; dùng trên giao diện theo dõi và lịch sử bước.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái bước (`PENDING`, `ACTIVE`, `APPROVED`, `SKIPPED`, `REJECTED`); dùng khóa/mở bước và kiểm soát phê duyệt.
+* `assignee_department_id` (`UUID`, FK -> `departments.id`, Nullable): Đơn vị phụ trách thực hiện bước này; dùng xác định rõ đơn vị thực hiện ngay sau khi bước trước hoàn tất.
+* `actor_id` (`UUID`, FK -> `profiles.id`, Nullable): Người thực hiện bước hoặc người ký duyệt; dùng ghi nhận trách nhiệm xử lý bước.
+* `acted_at` (`TIMESTAMPTZ`, Nullable): Thời điểm thực hiện/ký duyệt bước; dùng kiểm toán thời gian xử lý.
+* `decision_note` (`TEXT`, Nullable): Ý kiến duyệt hoặc lý do từ chối khi tài liệu/bước trước sai quy định; dùng giải trình và yêu cầu sửa/nộp lại.
+* `signed_invoice_url` (`TEXT`, Nullable): Đường dẫn file PDF hóa đơn/chứng từ mới sau khi người dùng ký qua màn hình cảm ứng và chèn chữ ký vào vùng đã chọn (chỉ lưu bản PDF ký mới này, không sửa hóa đơn XML gốc và không lưu bản thô dư thừa).
+* `document_note` (`TEXT`, Nullable): Ghi chú tài liệu / vị trí ký / xác nhận của người tải lên; dùng đối chiếu khi kiểm tra chứng từ.
+* `invoice_review_status` (`VARCHAR`, Nullable): Kết quả kế toán kiểm tra hồ sơ/hóa đơn thanh toán (`PENDING`, `VALID`, `INVALID`); dùng quyết định hợp lệ hay trả lại cho người tạo hồ sơ thanh toán sửa và nộp lại.
+* `invoice_reviewed_by` (`UUID`, FK -> `profiles.id`, Nullable): Kế toán viên kiểm tra và xác nhận tính hợp lệ của hồ sơ/hóa đơn thanh toán; dùng kiểm toán.
+* `invoice_reviewed_at` (`TIMESTAMPTZ`, Nullable): Thời điểm kế toán kiểm tra hồ sơ/hóa đơn thanh toán; dùng kiểm soát tiến độ duyệt thanh toán.
+
+---
+
+### 4. Nhóm Vận hành Bảo trì, Kiểm kê & Phiếu Kho
+
+#### `transactions` (Phiếu Nhập / Cấp phát / Thu hồi bàn giao / Điều chuyển / Thanh lý kho)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh phiếu; dùng liên kết tới `transaction_details`, `asset_history`, `asset_register_entries`.
+* `code` (`VARCHAR`, UNIQUE, NOT NULL): Số phiếu; dùng tra cứu chứng từ xuất/nhập/thu hồi bàn giao/điều chuyển/thanh lý.
+* `workflow_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, Nullable): Hồ sơ quy trình liên quan; dùng nối quy trình với phiếu giao dịch.
+* `type` (`VARCHAR`, NOT NULL): Loại phiếu (`IMPORT`, `ALLOCATE`, `RETURN`, `INTERNAL_TRANSFER`, `LIQUIDATION`); dùng phân loại giao dịch (trong đó `RETURN` dùng cho biên bản bàn giao thu hồi từ đơn vị sử dụng sang đơn vị thực hiện điều chỉnh trước khi đổi trạng thái sang bảo trì/sửa chữa/nâng cấp).
+* `from_location_id` (`UUID`, FK -> `locations.id`, Nullable): Địa điểm/kho giao đi; dùng xác định nguồn xuất hoặc khu vực giao tài sản.
+* `to_location_id` (`UUID`, FK -> `locations.id`, Nullable): Địa điểm/kho nhận về; dùng xác định nơi nhận (kho hoặc khu vực của đơn vị thực hiện điều chỉnh).
+* `from_holder_id` (`UUID`, FK -> `profiles.id`, Nullable): Bên giao (người/đơn vị đang sử dụng khi bàn giao thu hồi hoặc điều chuyển); dùng ghi nhận người giao trên biên bản bàn giao.
+* `to_holder_id` (`UUID`, FK -> `profiles.id`, Nullable): Bên nhận (người nhận cấp phát, đơn vị thực hiện điều chỉnh nhận thu hồi, hoặc người nhận điều chuyển); dùng ghi nhận người nhận trên biên bản bàn giao.
+* `organization_id` (`UUID`, FK -> `organizations.id`, Nullable): Đối tác liên quan (nhà cung cấp khi nhập mua, khách mua khi thanh lý); dùng đối chiếu đối tác.
+* `handover_signed_at` (`TIMESTAMPTZ`, Nullable): Thời điểm biên bản bàn giao được ký hoàn tất; dùng làm điều kiện tiên quyết để chuyển trạng thái tài sản từ `IN_USE`/`IN_STOCK` sang sửa chữa/nâng cấp sau thu hồi.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái phiếu (`DRAFT`, `COMPLETED`, `CANCELLED`); dùng chốt hiệu lực giao dịch.
+* `notes` (`TEXT`, Nullable): Ghi chú biên bản/phiếu; dùng lưu nội dung bàn giao.
+* `created_by` (`UUID`, FK -> `profiles.id`, NOT NULL): Người lập phiếu; dùng kiểm toán.
+* `created_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm lập phiếu; dùng sắp xếp và báo cáo.
+
+#### `transaction_details` (Chi tiết từng dòng trên phiếu)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh dòng chi tiết phiếu; dùng làm khóa chính.
+* `transaction_id` (`UUID`, FK -> `transactions.id`, NOT NULL): Phiếu cha; dùng gom các dòng của cùng một phiếu.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, NOT NULL): Mặt hàng chuẩn; dùng xác định loại tài sản/CCDC.
+* `asset_id` (`UUID`, FK -> `assets.id`, Nullable): Cá thể tài sản (khi theo dõi theo `ITEM`); dùng cập nhật từng tài sản cụ thể.
+* `quantity` (`DECIMAL(18,4)`, NOT NULL): Số lượng; dùng cộng/trừ số lượng hoặc cấp phát `BULK`.
+* `unit_price` (`DECIMAL(18,2)`, Nullable): Đơn giá chưa VAT; dùng ghi nhận giá trị giao dịch.
+* `vat_amount` (`DECIMAL(18,2)`, Nullable): Tiền thuế GTGT; dùng đối chiếu chứng từ và sổ theo dõi.
+
+#### `maintenance_tickets` (Phiếu Báo hỏng / Nâng cấp & Điều chỉnh)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh phiếu xử lý kỹ thuật/điều chỉnh; dùng liên kết tới lịch sử và sổ theo dõi.
+* `code` (`VARCHAR`, UNIQUE, NOT NULL): Mã phiếu; dùng tra cứu nhanh.
+* `workflow_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, Nullable): Hồ sơ quy trình liên quan; dùng nối quy trình duyệt với xử lý kỹ thuật.
+* `asset_id` (`UUID`, FK -> `assets.id`, NOT NULL): Tài sản cá thể được báo hỏng/nâng cấp/điều chỉnh; dùng cập nhật trạng thái, nguyên giá (nếu kế toán chọn điều chỉnh) và lịch sử.
+* `organization_id` (`UUID`, FK -> `organizations.id`, Nullable): Đơn vị sửa chữa/nâng cấp/điều chỉnh bên ngoài; dùng quản lý đối tác thực hiện.
+* `treatment_option` (`VARCHAR`, Nullable): Phương án xử lý (`REPAIR` sửa chữa hoặc `UPGRADE` nâng cấp); dùng phân loại xử lý kỹ thuật.
+* `adjust_original_cost` (`BOOLEAN`, NOT NULL, Default `false`): Lựa chọn của kế toán khi kiểm tra hóa đơn & quyết định xử lý có điều chỉnh nguyên giá hay không; dùng quyết định cập nhật `assets.original_cost` và ghi sổ tăng nguyên giá.
+* `new_original_cost` (`DECIMAL(18,2)`, Nullable): Giá trị nguyên giá mới do kế toán viên nhập thủ công (bắt buộc $\ge$ 30.000.000đ nếu chuyển đổi `TOOL` => `FIXED_ASSET`, không tự tính cộng dồn); dùng gán trực tiếp vào `assets.original_cost` khi kế toán duyệt điều chỉnh/chuyển đổi.
+* `convert_tool_to_fixed_asset` (`BOOLEAN`, NOT NULL, Default `false`): Xác nhận của kế toán về việc chuyển đổi tài sản từ `TOOL` sang `FIXED_ASSET`; dùng kích hoạt luồng ghi giảm `TOOL` cũ và nghiệm thu/bàn giao đưa vào sử dụng dưới phân loại `FIXED_ASSET`.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái phiếu (`REPORTED`, `PENDING_HANDOVER`, `IN_PROGRESS`, `PAYMENT_REVIEW`, `COMPLETED`, `UNREPAIRABLE`, `CANCELLED`); dùng theo dõi tiến độ xử lý.
+* `reported_by` (`UUID`, FK -> `profiles.id`, Nullable): Người báo hỏng hoặc đề nghị nâng cấp/điều chỉnh; dùng lưu đầu mối khởi tạo.
+* `inspected_by` (`UUID`, FK -> `profiles.id`, Nullable): Người kiểm tra kỹ thuật; dùng lưu trách nhiệm đánh giá hiện trạng.
+* `symptom_description` (`TEXT`, NOT NULL): Mô tả sự cố/hiện trạng hoặc yêu cầu nâng cấp/điều chỉnh; dùng làm căn cứ xử lý.
+* `technical_finding` (`TEXT`, Nullable): Kết quả kiểm tra kỹ thuật; dùng quyết định phương án xử lý.
+* `resolution_summary` (`TEXT`, Nullable): Tóm tắt nội dung sửa chữa/nâng cấp/điều chỉnh (bao gồm cả linh kiện/hạng mục đã làm vì không dùng bảng `maintenance_parts`); dùng nghiệm thu và tra cứu.
+* `subtotal_amount` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Chi phí chưa bao gồm thuế (gộp cả nhân công thuê ngoài và linh kiện); dùng lập hồ sơ thanh toán.
+* `tax_amount` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Tiền thuế GTGT; dùng đối chiếu hóa đơn và thanh toán.
+* `total_amount` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Tổng chi phí thanh toán (`subtotal_amount + tax_amount`); dùng theo dõi tổng chi phí hồ sơ thanh toán.
+* `reported_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm báo hỏng/đề nghị; dùng kiểm toán thời gian xử lý.
+* `completed_at` (`TIMESTAMPTZ`, Nullable): Thời điểm hoàn tất; dùng cập nhật ngày kiểm tra/bảo dưỡng gần nhất và chốt phiếu.
+
+#### `stocktakes` (Đợt kiểm kê định kỳ)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh đợt kiểm kê; dùng liên kết tới `stocktake_items`.
+* `code` (`VARCHAR`, UNIQUE, NOT NULL): Mã đợt kiểm kê; dùng tra cứu và lập biên bản.
+* `workflow_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, Nullable): Hồ sơ quy trình liên quan (nếu có); dùng nối quy trình duyệt.
+* `title` (`VARCHAR`, NOT NULL): Tên đợt kiểm kê; dùng hiển thị và báo cáo.
+* `scope_type` (`VARCHAR`, NOT NULL): Phạm vi kiểm kê (`LOCATION`, `EMPLOYEE`, `DEPARTMENT`, `ALL`); dùng xác định nguồn đối chiếu.
+* `location_id` (`UUID`, FK -> `locations.id`, Nullable): Kho/địa điểm kiểm kê; dùng lọc dữ liệu theo vị trí.
+* `employee_id` (`UUID`, FK -> `profiles.id`, Nullable): Nhân viên được kiểm kê phần đang giữ; dùng kiểm kê theo cá nhân.
+* `snapshot_at` (`TIMESTAMPTZ`, NOT NULL): Thời điểm chốt số liệu hệ thống; dùng làm mốc đối chiếu.
+* `status` (`VARCHAR`, NOT NULL): Trạng thái đợt kiểm kê (`DRAFT`, `IN_PROGRESS`, `PENDING_APPROVAL`, `COMPLETED`, `CANCELLED`); dùng khóa/mở thao tác kiểm kê và duyệt.
+* `created_by` (`UUID`, FK -> `profiles.id`, NOT NULL): Người tạo đợt kiểm kê; dùng kiểm toán.
+* `approved_by` (`UUID`, FK -> `profiles.id`, Nullable): Người phê duyệt kiểm kê; dùng xác nhận cân bằng số liệu.
+* `approved_at` (`TIMESTAMPTZ`, Nullable): Thời điểm phê duyệt; dùng kiểm toán.
+
+#### `stocktake_items` (Chi tiết kiểm đếm & chênh lệch)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh dòng kiểm kê; dùng liên kết tới `stocktake_adjustments`.
+* `stocktake_id` (`UUID`, FK -> `stocktakes.id`, NOT NULL): Đợt kiểm kê cha; dùng gom các dòng kiểm đếm.
+* `tracking_mode` (`VARCHAR`, NOT NULL): Chế độ theo dõi (`ITEM` hoặc `BULK`); dùng xác định cách đếm và điều chỉnh.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, NOT NULL): Mặt hàng kiểm kê; dùng tra cứu và tổng hợp.
+* `asset_id` (`UUID`, FK -> `assets.id`, Nullable): Tài sản cá thể (khi `tracking_mode = 'ITEM'`); dùng kiểm đếm từng mã/Serial.
+* `system_quantity` (`DECIMAL(18,4)`, NOT NULL): Số lượng trên hệ thống tại thời điểm chốt sổ; dùng tính chênh lệch.
+* `counted_quantity` (`DECIMAL(18,4)`, Nullable): Số lượng đếm thực tế; dùng đối chiếu với số liệu hệ thống.
+* `variance_quantity` (`DECIMAL(18,4)`, Nullable): Chênh lệch (`counted_quantity - system_quantity`); dùng xác định thừa/thiếu/khớp.
+* `found_note` (`TEXT`, Nullable): Ghi chú vị trí/người giữ/tình trạng thực tế; dùng giải trình lệch chỗ hoặc hư hỏng.
+* `discrepancy_reason` (`VARCHAR`, Nullable): Lý do chênh lệch (`MATCHED`, `MISSING`, `SURPLUS`, `WRONG_HOLDER`, `DAMAGED`); dùng phân loại nguyên nhân và xử lý.
+* `counted_by` (`UUID`, FK -> `profiles.id`, Nullable): Người kiểm đếm dòng này; dùng kiểm toán.
+* `counted_at` (`TIMESTAMPTZ`, Nullable): Thời điểm kiểm đếm; dùng kiểm toán.
+
+#### `stocktake_adjustments` (Bút toán cân bằng số liệu sau duyệt kiểm kê)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh bút toán cân bằng; dùng làm khóa chính.
+* `stocktake_item_id` (`UUID`, FK -> `stocktake_items.id`, NOT NULL): Dòng kiểm kê phát sinh bút toán; dùng truy vết nguồn gốc điều chỉnh.
+* `adjustment_type` (`VARCHAR`, NOT NULL): Loại điều chỉnh (`INCREASE_STOCK`, `DECREASE_STOCK`, `UPDATE_HOLDER_OR_LOCATION`, `MARK_LOST`); dùng xác định cách cập nhật số liệu.
+* `quantity_delta` (`DECIMAL(18,4)`, NOT NULL): Mức chênh lệch điều chỉnh; dùng cập nhật lại tồn kho/cấp phát.
+* `applied_by` (`UUID`, FK -> `profiles.id`, Nullable): Người thực thi bút toán cân bằng; dùng kiểm toán.
+* `applied_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm áp dụng bút toán; dùng đối chiếu sổ sách.
+
+---
+
+### 5. Nhóm Kế toán & Kiểm toán
+
+#### `asset_register_entries` (Sổ theo dõi TSCĐ Mẫu 01 & Sổ CCDC Mẫu 02)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh bút toán sổ theo dõi; dùng làm khóa chính.
+* `register_type` (`VARCHAR`, NOT NULL): Loại sổ (`MAU_01` cho `FIXED_ASSET` hoặc `MAU_02` cho `TOOL`); dùng xuất/tra cứu đúng sổ theo dõi.
+* `entry_type` (`VARCHAR`, NOT NULL): Loại ghi sổ (`INCREASE` ghi tăng, `COST_ADJUSTMENT` điều chỉnh nguyên giá, `TOOL_TO_FIXED_DECREASE` ghi giảm/chuyển sổ `TOOL` khi chuyển sang `FIXED_ASSET`, `TOOL_TO_FIXED_INCREASE` ghi tăng/vào sổ `FIXED_ASSET` sau chuyển đổi, `TRANSFER` luân chuyển, `DECREASE` ghi giảm/thanh lý/mất); dùng phản ánh chính xác biến động trên sổ.
+* `entry_date` (`DATE`, NOT NULL): Ngày ghi sổ; dùng lập báo cáo theo kỳ.
+* `document_no` (`VARCHAR`, Nullable): Số chứng từ/quyết định/biên bản; dùng đối chiếu sổ sách.
+* `workflow_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, Nullable): Hồ sơ quy trình gốc; dùng tra cứu ngược hồ sơ.
+* `transaction_id` (`UUID`, FK -> `transactions.id`, Nullable): Phiếu giao dịch liên quan; dùng đối chiếu chứng từ.
+* `maintenance_ticket_id` (`UUID`, FK -> `maintenance_tickets.id`, Nullable): Phiếu sửa chữa/nâng cấp/điều chỉnh liên quan; dùng truy vết điều chỉnh nguyên giá/chuyển đổi.
+* `asset_id` (`UUID`, FK -> `assets.id`, Nullable): Tài sản cá thể được ghi sổ; dùng tra cứu sổ của từng tài sản.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, Nullable): Mặt hàng được ghi sổ; dùng tổng hợp theo danh mục.
+* `quantity` (`DECIMAL(18,4)`, NOT NULL, Default `1`): Số lượng ghi sổ; dùng tính số lượng trên sổ.
+* `amount` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Giá trị ghi sổ (nguyên giá mới khi điều chỉnh/chuyển đổi sang `FIXED_ASSET`, giá trị tăng/giảm/luân chuyển); dùng theo dõi giá trị trên sổ.
+* `vat_amount` (`DECIMAL(18,2)`, NOT NULL, Default `0`): Tiền thuế GTGT liên quan; dùng đối chiếu hóa đơn/chứng từ.
+* `department_id` (`UUID`, FK -> `departments.id`, Nullable): Phòng ban/đơn vị liên quan; dùng báo cáo theo đơn vị.
+* `holder_id` (`UUID`, FK -> `profiles.id`, Nullable): Cá nhân giữ/sử dụng liên quan; dùng đối chiếu trách nhiệm.
+* `notes` (`TEXT`, Nullable): Diễn giải bút toán; dùng thuyết minh trên sổ.
+* `created_by` (`UUID`, FK -> `profiles.id`, Nullable): Người tạo bút toán; dùng kiểm toán.
+* `created_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm ghi nhận; dùng sắp xếp lịch sử sổ.
+
+#### `asset_history` (Nhật ký biến động vòng đời chi tiết)
+
+* `id` (`UUID`, PK, NOT NULL): Định danh dòng nhật ký vòng đời; dùng làm khóa chính.
+* `asset_id` (`UUID`, FK -> `assets.id`, Nullable): Tài sản cá thể phát sinh biến động; dùng xem vòng đời của từng tài sản.
+* `item_definition_id` (`UUID`, FK -> `item_definitions.id`, Nullable): Mặt hàng liên quan (khi theo dõi `BULK`); dùng truy vết theo mặt hàng.
+* `workflow_case_id` (`UUID`, FK -> `asset_workflow_cases.id`, Nullable): Hồ sơ quy trình liên quan; dùng mở nhanh hồ sơ gốc.
+* `transaction_id` (`UUID`, FK -> `transactions.id`, Nullable): Phiếu giao dịch/biên bản bàn giao liên quan; dùng đối chiếu chứng từ.
+* `maintenance_ticket_id` (`UUID`, FK -> `maintenance_tickets.id`, Nullable): Phiếu bảo trì/sửa chữa/nâng cấp/điều chỉnh liên quan; dùng xem chi tiết kỹ thuật.
+* `event_type` (`VARCHAR`, NOT NULL): Loại sự kiện (`CREATED`, `ALLOCATED`, `RETURNED_FOR_ADJUSTMENT`, `MAINTENANCE_STARTED`, `REPAIRED`, `UPGRADED`, `RECLASSIFIED_TO_FIXED_ASSET`, `TRANSFERRED`, `LIQUIDATED`, `LOST`, `STOCKTAKE_ADJUSTED`); dùng lọc mốc sự kiện trên dòng thời gian.
+* `quantity` (`DECIMAL(18,4)`, Nullable): Số lượng biến động (nếu áp dụng); dùng đối chiếu số lượng.
+* `old_status` (`VARCHAR`, Nullable): Trạng thái trước sự kiện; dùng ghi nhận chuyển đổi trạng thái (chỉ chuyển sang trạng thái sửa chữa/nâng cấp sau khi biên bản bàn giao thu hồi đã ký hoàn tất).
+* `new_status` (`VARCHAR`, Nullable): Trạng thái sau sự kiện; dùng xác định trạng thái mới.
+* `old_location_id` (`UUID`, FK -> `locations.id`, Nullable): Vị trí/kho trước biến động; dùng truy vết nguồn đi.
+* `new_location_id` (`UUID`, FK -> `locations.id`, Nullable): Vị trí/kho sau biến động; dùng truy vết đích đến.
+* `old_holder_id` (`UUID`, FK -> `profiles.id`, Nullable): Người giữ trước biến động; dùng truy vết bên giao.
+* `new_holder_id` (`UUID`, FK -> `profiles.id`, Nullable): Người giữ mới sau biến động; dùng truy vết bên nhận.
+* `notes` (`TEXT`, Nullable): Mô tả ngắn gọn sự kiện/lý do; dùng hiển thị dòng lịch sử dễ đọc.
+* `created_by` (`UUID`, FK -> `profiles.id`, Nullable): Người thực hiện ghi nhận; dùng kiểm toán.
+* `created_at` (`TIMESTAMPTZ`, NOT NULL, Default `now()`): Thời điểm xảy ra sự kiện; dùng sắp xếp dòng thời gian vòng đời.
